@@ -1,18 +1,25 @@
 // Reference: javascript_database blueprint integration - adapted for BlueFit schema
-import { planos, pagamentos, type Plano, type Pagamento, type InsertPlano, type InsertPagamento } from "@shared/schema";
+import { planos, pagamentos, adminUsers, type Plano, type Pagamento, type AdminUser, type InsertPlano, type InsertPagamento, type InsertAdminUser } from "@shared/schema";
 import { db } from "./db";
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 
 export interface IStorage {
   // Plans operations
   getAllPlanos(): Promise<Plano[]>;
   getPlano(id: string): Promise<Plano | undefined>;
   createPlano(plano: InsertPlano): Promise<Plano>;
+  updatePlano(id: string, plano: Partial<InsertPlano>): Promise<Plano | undefined>;
+  deletePlano(id: string): Promise<boolean>;
   
   // Payments operations
   createPagamento(pagamento: InsertPagamento): Promise<Pagamento>;
   getPagamento(id: string): Promise<Pagamento | undefined>;
+  getAllPagamentos(): Promise<Pagamento[]>;
   updatePagamentoStatus(id: string, status: string): Promise<Pagamento | undefined>;
+  
+  // Admin operations
+  getAdminByUsername(username: string): Promise<AdminUser | undefined>;
+  createAdmin(admin: InsertAdminUser): Promise<AdminUser>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -34,6 +41,20 @@ export class DatabaseStorage implements IStorage {
     return plano;
   }
 
+  async updatePlano(id: string, updateData: Partial<InsertPlano>): Promise<Plano | undefined> {
+    const [plano] = await db
+      .update(planos)
+      .set(updateData)
+      .where(eq(planos.id, id))
+      .returning();
+    return plano || undefined;
+  }
+
+  async deletePlano(id: string): Promise<boolean> {
+    const result = await db.delete(planos).where(eq(planos.id, id));
+    return result.rowCount ? result.rowCount > 0 : false;
+  }
+
   // Payments operations
   async createPagamento(insertPagamento: InsertPagamento): Promise<Pagamento> {
     const [pagamento] = await db
@@ -48,6 +69,10 @@ export class DatabaseStorage implements IStorage {
     return pagamento || undefined;
   }
 
+  async getAllPagamentos(): Promise<Pagamento[]> {
+    return await db.select().from(pagamentos).orderBy(desc(pagamentos.criadoEm));
+  }
+
   async updatePagamentoStatus(id: string, status: string): Promise<Pagamento | undefined> {
     const [pagamento] = await db
       .update(pagamentos)
@@ -55,6 +80,20 @@ export class DatabaseStorage implements IStorage {
       .where(eq(pagamentos.id, id))
       .returning();
     return pagamento || undefined;
+  }
+
+  // Admin operations
+  async getAdminByUsername(username: string): Promise<AdminUser | undefined> {
+    const [admin] = await db.select().from(adminUsers).where(eq(adminUsers.username, username));
+    return admin || undefined;
+  }
+
+  async createAdmin(insertAdmin: InsertAdminUser): Promise<AdminUser> {
+    const [admin] = await db
+      .insert(adminUsers)
+      .values(insertAdmin)
+      .returning();
+    return admin;
   }
 }
 
